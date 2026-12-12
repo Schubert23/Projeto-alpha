@@ -12,7 +12,22 @@ function pix(v){return Math.round(v*95)/100;}
 function linkP(p){return p[3]||CATS[p[2]][1];}
 function linha(p){return "• "+p[0]+" — "+brl(p[1])+" (Pix "+brl(pix(p[1]))+")\n"+linkP(p);}
 function wa(txt){return WA+"?text="+encodeURIComponent(txt||"Olá! Preciso de ajuda na ModaMix.");}
-var CHIPS=["Me ajuda a escolher","Chinelo nuvem","Frete e retirada","Troca","Falar com humano"];
+var CHIPS=["Me ajuda a escolher","Receber promoções 🎁","Chinelo nuvem","Frete e retirada","Troca","Falar com humano"];
+/* Cadastro de promoções: sem backend; dados só na sessão do chat, conclusão pelo wa.me */
+function validarWhats(txt){
+  var d=(txt||"").replace(/\D/g,"");
+  if((d.length===12||d.length===13)&&d.indexOf("55")===0)d=d.slice(2);
+  if(d.length!==10&&d.length!==11)return null;
+  if(/^(\d)\1+$/.test(d))return null;
+  var ddd=parseInt(d.slice(0,2),10);
+  if(ddd<11||ddd>99)return null;
+  if(d.length===11&&d.charAt(2)!=="9")return null;
+  if(d.length===10&&"2345".indexOf(d.charAt(2))<0)return null;
+  return d;
+}
+function formatarWhats(d){
+  return d.length===11?"("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7):"("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6);
+}
 function resp(t,e){return {texto:t,estado:e||{},chips:CHIPS};}
 function buscar(q){
   var palavras=norm(q).split(/[^a-z0-9]+/).filter(function(w){return w.length>2&&["quanto","custa","preco","valor","tem","quero","produto","pix"].indexOf(w)<0;});
@@ -31,6 +46,30 @@ function recomendar(e){
 function responder(texto,estado){
   var e=estado||{},q=norm(texto),orig=(texto||"").trim();
   if(/\b(cartao|cpf|senha|cvv|dados bancarios)\b/.test(q))return resp("Por segurança, nunca envie cartão, CPF ou senha por aqui. O pagamento é feito só no fechamento seguro da loja. Precisa de ajuda com algum produto?",e);
+  if(e.etapa==="promo_nome"||e.etapa==="promo_whats"||e.etapa==="promo_optin"){
+    if(/^(cancelar|sair|parar|desistir)\b/.test(q))return resp("Cadastro cancelado, sem problema. Se mudar de ideia, é só tocar em “Receber promoções 🎁”. Quer ajuda com algum produto?",{});
+  }
+  if(e.etapa==="promo_nome"){
+    var nome=orig.replace(/\s+/g," ");
+    if(nome.replace(/[^A-Za-zÀ-ÿ]/g,"").length<2||/\d{4,}/.test(nome))return {texto:"Me fala só seu nome, por favor (ex.: Maria Silva). Não precisa de CPF nem documento.",estado:e,chips:["Cancelar"]};
+    e.promoNome=nome;e.etapa="promo_whats";
+    return {texto:"Prazer, "+nome.split(" ")[0]+"! Qual é o seu WhatsApp com DDD? Ex.: (21) 98765-4321",estado:e,chips:["Cancelar"]};
+  }
+  if(e.etapa==="promo_whats"){
+    var num=validarWhats(orig);
+    if(!num)return {texto:"Esse número não parece um WhatsApp brasileiro válido. Confere o DDD e digita de novo, ex.: (21) 98765-4321. Não envie CPF nem cartão, tá?",estado:e,chips:["Cancelar"]};
+    e.promoWhats=formatarWhats(num);e.etapa="promo_optin";
+    return {texto:"Anotei: "+e.promoNome+", WhatsApp "+e.promoWhats+".\nPosso te mandar promoções, cupons e novidades nesse WhatsApp?",estado:e,chips:["Sim, autorizo ✅","Não, obrigado"]};
+  }
+  if(e.etapa==="promo_optin"){
+    if(/^(nao|nunca|recuso|negativo)\b/.test(q)||/nao (quero|autorizo|aceito)/.test(q))return resp("Tudo bem, não vou te mandar promoções e nada foi cadastrado. Quer ajuda pra escolher algum produto?",{});
+    if(/\b(sim|autorizo|aceito|pode|quero|ok)\b/.test(q)){
+      var msg="Quero receber promoções da ModaMix! Nome: "+e.promoNome+", WhatsApp: "+e.promoWhats+". Autorizo receber promoções e cupons.";
+      return resp("Quase lá, "+e.promoNome.split(" ")[0]+"! 🎁\nPra concluir o cadastro, toque no link abaixo e envie a mensagem já preenchida no nosso WhatsApp (21) 97623-9283:\n"+wa(msg)+"\nÉ só tocar e enviar — aí você passa a receber promoções, cupons e novidades da ModaMix.",{});
+    }
+    return {texto:"Só pra confirmar: posso te mandar promoções, cupons e novidades no WhatsApp "+e.promoWhats+"?",estado:e,chips:["Sim, autorizo ✅","Não, obrigado"]};
+  }
+  if(/receber promo|cadastr|quero promo|promocoes|cupom|novidades/.test(q))return {texto:"Boa! 🎁 Pra receber promoções, cupons e novidades da ModaMix no WhatsApp, me fala seu nome:",estado:{etapa:"promo_nome"},chips:["Cancelar"]};
   if(e.etapa==="quem"){
     e.quem=orig;
     if(/mulher|femin|menina|ela|mae|esposa|namorada/.test(q))e.cat=0;
@@ -71,7 +110,7 @@ function responder(texto,estado){
   }
   return resp("Não achei isso na base da loja, então prefiro não chutar. Posso mostrar Feminino, Masculino, Acessórios e Calçados, ou você fala com humano no WhatsApp (21) 97623-9283 (seg–sex 8h–17h):\n"+wa(),e);
 }
-if(typeof module!=="undefined"&&module.exports){module.exports={responder:responder,produtos:P};}
+if(typeof module!=="undefined"&&module.exports){module.exports={responder:responder,produtos:P,validarWhats:validarWhats,formatarWhats:formatarWhats};}
 if(typeof document==="undefined")return;
 var estado={},aberto=false;
 var btn=document.getElementById("mm-btn"),chat=document.getElementById("mm-chat"),msgs=document.getElementById("mm-msgs"),form=document.getElementById("mm-form"),input=document.getElementById("mm-input");
