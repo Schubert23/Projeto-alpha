@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.vercel/
+.sync-secret
+*.bak*
+__pycache__/
